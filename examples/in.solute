@@ -1,0 +1,27 @@
+# A real Nb atom in an equiatomic W-Mo-Nb average host (pair_style avg/adp).
+# The printed solute energy is the relaxed energy of the cell with the Nb atom minus the energy of the
+# host cell, at a fixed box; it is not a formation energy referenced to elemental Nb. Expected: about 0.10 eV.
+# Requires the W-Mo-Nb ADP file of Starikov, Grigorev and Olsson, Comput. Mater. Sci. 233, 112734 (2024),
+# from the NIST Interatomic Potentials Repository (W_Mo_Nb.adp.alloy), in this directory.
+
+units           metal
+atom_style      atomic
+boundary        p p p
+
+lattice         bcc 3.2111                  # lattice constant of the equiatomic host
+region          box block 0 9 0 9 0 9
+create_box      4 box                       # type 1: host site, types 2-4: real W, Mo, Nb
+create_atoms    1 box
+
+pair_style      avg/adp                     # Gaussian-averaged embedding (default)
+pair_coeff      * * W_Mo_Nb.adp.alloy W=1/3,Mo=1/3,Nb=1/3 W Mo Nb
+
+thermo_style    custom step pe press
+run             0
+variable        E0 equal $(pe)               # energy of the pure host, evaluated now
+
+set             atom 1 type 4               # replace one host site by a real Nb atom
+min_style       cg
+minimize        0.0 1.0e-8 10000 100000
+variable        Esol equal pe-${E0}
+print           "Nb solute energy in the host: ${Esol} eV"

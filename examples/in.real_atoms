@@ -1,0 +1,41 @@
+# Real atoms only: pair_style avg/adp must reproduce the stock pair_style adp.
+# A random equiatomic W-Mo-Nb bcc cell with displaced atoms is evaluated with both styles. The energy and
+# force differences printed at the end should be at round-off (1e-10 eV and eV/A or smaller).
+# Requires the W-Mo-Nb ADP file of Starikov, Grigorev and Olsson, Comput. Mater. Sci. 233, 112734 (2024),
+# from the NIST Interatomic Potentials Repository (W_Mo_Nb.adp.alloy), in this directory.
+
+units           metal
+atom_style      atomic
+boundary        p p p
+
+lattice         bcc 3.21
+region          box block 0 6 0 6 0 6
+create_box      3 box
+create_atoms    1 box
+set             group all type/fraction 2 0.3333 12345      # one third Mo
+group           rest type 1
+set             group rest type/fraction 3 0.5 67890        # half of the rest Nb
+displace_atoms  all random 0.1 0.1 0.1 24680 units box      # random displacements up to 0.1 A
+
+# stock ADP
+pair_style      adp
+pair_coeff      * * W_Mo_Nb.adp.alloy W Mo Nb
+thermo_style    custom step pe press
+run             0
+variable        E_adp equal $(pe)
+fix             ref all store/state 0 fx fy fz              # forces of the stock style
+
+# the same cell with avg/adp and element tokens only
+pair_style      avg/adp
+pair_coeff      * * W_Mo_Nb.adp.alloy W Mo Nb
+run             0
+variable        E_avg equal $(pe)
+variable        df atom sqrt((fx-f_ref[1])^2+(fy-f_ref[2])^2+(fz-f_ref[3])^2)
+compute         dfmax all reduce max v_df
+variable        fabs atom sqrt(fx^2+fy^2+fz^2)
+compute         fmax all reduce max v_fabs
+thermo_style    custom step pe c_dfmax c_fmax
+run             0
+
+print           "energy per atom: adp $(v_E_adp/atoms:%.10f) eV, avg/adp $(v_E_avg/atoms:%.10f) eV, difference $(v_E_avg-v_E_adp:%.2e) eV"
+print           "largest force difference $(c_dfmax:%.2e) eV/A (largest force $(c_fmax:%.3f) eV/A)"
